@@ -1,5 +1,9 @@
 # Changelog
 
+## [6.3.0.112-ha1] - 2026/12/12
+
+- Upgrade TP-Link Omada Controller from 6.3.0.45 to 6.3.0.112
+
 ## [6.3.0.45-ha1] - 2026/09/11
 
 - Upgrade TP-Link Omada Controller from 6.2.14.11 to 6.3.0.45
