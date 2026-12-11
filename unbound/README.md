@@ -20,7 +20,7 @@ A self-managed Home Assistant add-on providing a recursive DNS resolver using [U
 - **Backup & Restore**: Export or import all web UI settings as a portable JSON file
 
 ### Server Settings (all hot-reloaded, no restart needed)
-- **Network**: Access control, forward servers, DNS-over-TLS, IPv4/IPv6
+- **Network**: Access control, forward servers, DNS-over-TLS, IPv4/IPv6, IPv6 listening
 - **Performance**: Thread count, prefetch, fast server selection, EDNS buffer size, minimal responses
 - **Cache**: Message/RRset/negative cache sizing, min/max TTL, negative TTL, serve expired, aggressive NSEC
 - **Security & Privacy**: DNSSEC, QNAME minimisation, identity/version hiding, CAPS for ID (0x20)
