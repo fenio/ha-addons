@@ -77,6 +77,10 @@ CONFIG_SCHEMA = {
         "type": "bool",
         "default": False,
     },
+    "listen_ipv6": {
+        "type": "bool",
+        "default": False,
+    },
     "cache_min_ttl": {
         "type": "int",
         "default": 60,
@@ -354,6 +358,8 @@ def generate_unbound_conf(config, include_overlays=True):
     lines.append("")
     lines.append("    # Network settings")
     lines.append("    interface: 0.0.0.0")
+    if config.get("listen_ipv6", False):
+        lines.append("    interface: ::0")
     lines.append("    port: 53")
     lines.append(f"    do-ip4: {_bool_to_yesno(config['do_ip4'])}")
     lines.append(f"    do-ip6: {_bool_to_yesno(config['do_ip6'])}")

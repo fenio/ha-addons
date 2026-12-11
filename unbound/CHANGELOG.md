@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha5] - 2026/12/12
+
+- Add a separate "Listen on IPv6" toggle to accept incoming DNS queries on IPv6 (issue #29)
+
 ## [1.25.2-ha4] - 2026/09/08
 
 - Add an opt-in expert setting for blocklists up to 64 MiB and 3,000,000 domains, while retaining the standard 10 MiB and 500,000-domain limits by default

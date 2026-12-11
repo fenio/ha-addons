@@ -901,6 +901,12 @@
                 </div>
             </div>
             <div class="setting-row">
+                <div class="setting-label">Listen on IPv6
+                    <span class="tooltip-icon">?<span class="tooltip-text">Listen for incoming DNS queries on IPv6 (adds interface ::0). You must also add IPv6 ranges to Access Control (e.g. ::1/128, fd00::/8, fe80::/10) for IPv6 clients to be allowed.</span></span>
+                </div>
+                <div class="setting-input"><label class="toggle"><input type="checkbox" id="cfg-listen_ipv6"><span class="toggle-slider"></span></label></div>
+            </div>
+            <div class="setting-row">
                 <div class="setting-label">IPv4
                     <span class="tooltip-icon">?<span class="tooltip-text">Enable IPv4 for outgoing DNS queries to upstream servers.</span></span>
                 </div>
@@ -1954,7 +1960,7 @@
 
         function renderSettings(config, schema) {
             // Boolean toggles
-            var boolKeys = ["custom_config", "allow_large_blocklists", "do_ip4", "do_ip6", "prefer_ip4",
+            var boolKeys = ["custom_config", "allow_large_blocklists", "listen_ipv6", "do_ip4", "do_ip6", "prefer_ip4",
                             "forward_tls", "prefetch", "minimal_responses",
                             "serve_expired", "aggressive_nsec",
                             "enable_dnssec", "qname_minimisation",
@@ -2024,7 +2030,7 @@
         function collectSettings() {
             var config = {};
             // Booleans
-            ["custom_config", "allow_large_blocklists", "do_ip4", "do_ip6", "prefer_ip4",
+            ["custom_config", "allow_large_blocklists", "listen_ipv6", "do_ip4", "do_ip6", "prefer_ip4",
              "forward_tls", "prefetch", "minimal_responses",
              "serve_expired", "aggressive_nsec",
              "enable_dnssec", "qname_minimisation",
