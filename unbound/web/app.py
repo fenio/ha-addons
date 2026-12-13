@@ -83,6 +83,15 @@ def synchronized_settings(function):
     return wrapped
 
 
+def _is_valid_ip(value):
+    """Return True if value is a valid IPv4 or IPv6 address."""
+    try:
+        ipaddress.ip_address(value.strip())
+        return True
+    except (ValueError, AttributeError):
+        return False
+
+
 def valid_blocklist_url(value):
     """Return True for absolute HTTP(S) URLs safe to pass to curl."""
     if not isinstance(value, str) or not value.strip() or value.startswith("-"):
@@ -258,12 +267,12 @@ def validate_settings_backup(data):
         or not isinstance(record.get("hostname"), str)
         or not record["hostname"].strip()
         or not isinstance(record.get("ip"), str)
-        or not record["ip"].strip()
+        or not _is_valid_ip(record["ip"])
         or not isinstance(record.get("allow_acme_challenge", False), bool)
         for record in records
     ):
         errors.append(
-            "local_records entries require non-empty hostname and ip strings "
+            "local_records entries require non-empty hostname, a valid IP address, "
             "and an optional Boolean allow_acme_challenge value."
         )
     else:
@@ -955,6 +964,10 @@ def api_local_records_add():
     allow_acme_challenge = data.get("allow_acme_challenge", False)
     if not hostname or not ip:
         return jsonify({"error": "Hostname and IP cannot be empty"}), 400
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return jsonify({"error": "IP address is not valid"}), 400
     if not isinstance(allow_acme_challenge, bool):
         return jsonify({"error": "allow_acme_challenge must be a Boolean"}), 400
 

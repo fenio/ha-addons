@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha6] - 2026/12/13
+
+- Reject invalid IP addresses in local DNS records instead of generating a broken config (issue #30)
+
 ## [1.25.2-ha5] - 2026/12/12
 
 - Add a separate "Listen on IPv6" toggle to accept incoming DNS queries on IPv6 (issue #29)
