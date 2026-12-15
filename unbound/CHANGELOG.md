@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha10] - 2026/12/15
+
+- Add link to addon page in restart-required HA notification
+
 ## [1.25.2-ha9] - 2026/12/15
 
 - Add Valkey cache stats on overview, flush button, and configurable cache size

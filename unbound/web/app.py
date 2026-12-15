@@ -1329,7 +1329,8 @@ def _notify_ha_restart_required():
         return
     _supervisor_request("POST", "/core/api/services/persistent_notification/create", {
         "title": "Unbound DNS: restart required",
-        "message": "Settings were changed that require an addon restart to take effect.",
+        "message": "Settings were changed that require an addon restart to take effect.\n\n"
+                   f"[Restart Unbound addon](/hassio/addon/{os.environ.get('HOSTNAME', 'local_unbound')}/info)",
         "notification_id": "unbound_restart_required",
     })
 
