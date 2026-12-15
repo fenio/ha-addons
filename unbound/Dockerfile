@@ -4,6 +4,7 @@ FROM ${BUILD_FROM}
 # Install unbound, python/flask, and dependencies
 RUN apk add --no-cache \
     unbound \
+    valkey \
     bash \
     coreutils \
     jq \

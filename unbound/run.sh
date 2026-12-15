@@ -148,6 +148,32 @@ fi
 # Seed config.json from options.json on first run
 python3 /web/config_gen.py --seed-if-needed
 
+# Start Valkey if persistent cache is enabled
+if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
+    bashio::log.info "Starting Valkey for persistent DNS cache..."
+    mkdir -p /data/valkey
+    valkey-server \
+        --unixsocket /var/run/valkey.sock \
+        --unixsocketperm 700 \
+        --port 0 \
+        --dir /data/valkey \
+        --save "300 1" \
+        --maxmemory 32mb \
+        --maxmemory-policy allkeys-lru \
+        --daemonize yes \
+        --loglevel warning
+    # Wait for socket to appear
+    for i in $(seq 1 10); do
+        [ -S /var/run/valkey.sock ] && break
+        sleep 0.5
+    done
+    if [ -S /var/run/valkey.sock ]; then
+        bashio::log.info "Valkey started on /var/run/valkey.sock"
+    else
+        bashio::log.error "Valkey failed to start; persistent cache disabled"
+    fi
+fi
+
 # Check custom_config from config.json
 CUSTOM_CONFIG_WARNING="/data/custom_config_warning.txt"
 USE_CUSTOM=false

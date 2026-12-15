@@ -20,6 +20,7 @@ LOCAL_RECORDS_FILE = "/data/local_records.json"
 LOCAL_RECORDS_CONF = "/etc/unbound/local_records.conf"
 STUB_ZONES_FILE = "/data/stub_zones.json"
 QUERY_LOG_FILE = "/data/unbound_queries.log"
+VALKEY_SOCKET = "/var/run/valkey.sock"
 LOG_MAX_SIZE = 50 * 1024 * 1024  # 50 MB
 
 # Optional overlay files: user-supplied snippets that augment the generated
@@ -193,6 +194,11 @@ CONFIG_SCHEMA = {
     "enable_ecs": {
         "type": "bool",
         "default": False,
+    },
+    "persistent_cache": {
+        "type": "bool",
+        "default": False,
+        "restart_required": True,
     },
 }
 
@@ -436,12 +442,15 @@ def generate_unbound_conf(config, include_overlays=True):
     for network in config.get("access_control", []):
         lines.append(f"    access-control: {network} allow")
 
-    # Module config: subnetcache (ECS) must come before validator.
-    # Default (DNSSEC on, ECS off) is "validator iterator" — leave implicit.
+    # Module config: cachedb before subnetcache before validator before iterator.
+    # Default (DNSSEC on, ECS off, no cachedb) is "validator iterator" — leave implicit.
+    cachedb_on = config.get("persistent_cache", False) and os.path.exists(VALKEY_SOCKET)
     ecs_on = config.get("enable_ecs", False)
     dnssec_on = config.get("enable_dnssec", True)
-    if ecs_on or not dnssec_on:
+    if cachedb_on or ecs_on or not dnssec_on:
         modules = []
+        if cachedb_on:
+            modules.append("cachedb")
         if ecs_on:
             modules.append("subnetcache")
         if dnssec_on:
@@ -478,6 +487,15 @@ def generate_unbound_conf(config, include_overlays=True):
     lines.append('    server-cert-file: "/etc/unbound/unbound_server.pem"')
     lines.append('    control-key-file: "/etc/unbound/unbound_control.key"')
     lines.append('    control-cert-file: "/etc/unbound/unbound_control.pem"')
+
+    # Persistent cache via Valkey
+    if cachedb_on:
+        lines.append("")
+        lines.append("cachedb:")
+        lines.append('    backend: "redis"')
+        lines.append(f'    redis-server-path: "{VALKEY_SOCKET}"')
+        lines.append("    redis-timeout: 100")
+        lines.append("    redis-expire-records: no")
 
     # Forward zone
     forward_servers = config.get("forward_servers", [])
@@ -603,9 +621,12 @@ def apply_config(new_config):
     if errors:
         return {"ok": False, "message": "Validation failed: " + "; ".join(errors)}
 
-    # Check if num_threads changed (requires restart)
+    # Check if restart-requiring settings changed
     old_config = load_config()
-    restart_required = old_config.get("num_threads") != new_config.get("num_threads")
+    restart_required = (
+        old_config.get("num_threads") != new_config.get("num_threads")
+        or old_config.get("persistent_cache") != new_config.get("persistent_cache")
+    )
 
     # Backup current conf
     backup = None
@@ -653,7 +674,7 @@ def apply_config(new_config):
 
     msg = "Configuration applied successfully."
     if restart_required:
-        msg = "Configuration saved. Addon restart required for thread count change to take effect."
+        msg = "Configuration saved. Addon restart required for changes to take effect."
     if overlay_dropped:
         msg += " Overlay was disabled — see banner for details."
     return {"ok": True, "message": msg, "restart_required": restart_required}

@@ -1000,6 +1000,17 @@
             </div>
         </div>
 
+        <!-- Persistent cache -->
+        <div class="section">
+            <h2>Persistent Cache</h2>
+            <div class="setting-row">
+                <div class="setting-label">Enable Persistent Cache
+                    <span class="tooltip-icon">?<span class="tooltip-text">Use Valkey (Redis-compatible) as a persistent backend for the DNS cache. Cached responses survive addon and HAOS restarts. Requires addon restart to take effect.</span></span>
+                </div>
+                <div class="setting-input"><label class="toggle"><input type="checkbox" id="cfg-persistent_cache"><span class="toggle-slider"></span></label></div>
+            </div>
+        </div>
+
         <!-- Cache settings -->
         <div class="section">
             <h2>Cache Sizing</h2>
@@ -1992,7 +2003,7 @@
             // Boolean toggles
             var boolKeys = ["custom_config", "allow_large_blocklists", "listen_ipv6", "do_ip4", "do_ip6", "prefer_ip4",
                             "forward_tls", "prefetch", "minimal_responses",
-                            "serve_expired", "aggressive_nsec",
+                            "persistent_cache", "serve_expired", "aggressive_nsec",
                             "enable_dnssec", "qname_minimisation",
                             "hide_identity", "hide_version", "use_caps_for_id",
                             "enable_ecs",
@@ -2062,7 +2073,7 @@
             // Booleans
             ["custom_config", "allow_large_blocklists", "listen_ipv6", "do_ip4", "do_ip6", "prefer_ip4",
              "forward_tls", "prefetch", "minimal_responses",
-             "serve_expired", "aggressive_nsec",
+             "persistent_cache", "serve_expired", "aggressive_nsec",
              "enable_dnssec", "qname_minimisation",
              "hide_identity", "hide_version", "use_caps_for_id",
              "enable_ecs",

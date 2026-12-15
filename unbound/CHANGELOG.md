@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha8] - 2026/12/15
+
+- Add optional persistent DNS cache via Valkey backend (issue #31)
+
 ## [1.25.2-ha7] - 2026/12/15
 
 - Add CNAME record type support for local DNS records (issue #30)
