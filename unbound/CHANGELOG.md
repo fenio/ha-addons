@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.25.2-ha12] - 2026/12/15
+
+- Fix cachedb module order: use `validator cachedb iterator` instead of `cachedb validator iterator` (issue #32)
+- Disable harden-referral-path by default to prevent DNSSEC SERVFAILs on certain domains (issue #32)
+
 ## [1.25.2-ha11] - 2026/12/15
 
 - Fix unbound-checkconf rejecting cachedb module-config as "not known to work"

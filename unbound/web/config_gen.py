@@ -425,7 +425,7 @@ def generate_unbound_conf(config, include_overlays=True):
     lines.append("    # Hardening")
     lines.append("    harden-glue: yes")
     lines.append("    harden-dnssec-stripped: yes")
-    lines.append("    harden-referral-path: yes")
+    lines.append("    harden-referral-path: no")
     if config.get("forward_tls", False):
         # Required for DoT: unbound does not auto-discover system CAs, so without
         # a bundle every handshake fails with "self-signed certificate in chain".
@@ -449,19 +449,19 @@ def generate_unbound_conf(config, include_overlays=True):
     for network in config.get("access_control", []):
         lines.append(f"    access-control: {network} allow")
 
-    # Module config: cachedb before subnetcache before validator before iterator.
+    # Module config: subnetcache before validator before cachedb before iterator.
     # Default (DNSSEC on, ECS off, no cachedb) is "validator iterator" — leave implicit.
     cachedb_on = config.get("persistent_cache", False) and os.path.exists(VALKEY_SOCKET)
     ecs_on = config.get("enable_ecs", False)
     dnssec_on = config.get("enable_dnssec", True)
     if cachedb_on or ecs_on or not dnssec_on:
         modules = []
-        if cachedb_on:
-            modules.append("cachedb")
         if ecs_on:
             modules.append("subnetcache")
         if dnssec_on:
             modules.append("validator")
+        if cachedb_on:
+            modules.append("cachedb")
         modules.append("iterator")
         lines.append("")
         lines.append(f'    module-config: "{" ".join(modules)}"')
