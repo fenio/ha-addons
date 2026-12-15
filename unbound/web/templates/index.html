@@ -833,11 +833,14 @@
                         <th>#</th>
                         <th>Zone Name</th>
                         <th>Server Address</th>
+                        <th>Skip DNSSEC
+                            <span class="tooltip-icon">?<span class="tooltip-text">Adds a domain-insecure entry for this zone. Enable it if the zone's server returns unsigned answers and lookups fail with SERVFAIL or time out, e.g. fritz.box on a FRITZ!Box. Only available while DNSSEC Validation is enabled under Security.</span></span>
+                        </th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody id="stub-zones-body">
-                    <tr><td colspan="4" class="empty-state">No stub zones configured</td></tr>
+                    <tr><td colspan="5" class="empty-state">No stub zones configured</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1822,7 +1825,7 @@
                 var data = await res.json();
                 var tbody = document.getElementById("stub-zones-body");
                 if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No stub zones configured</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No stub zones configured</td></tr>';
                     return;
                 }
                 tbody.innerHTML = data.map(function(zone, i) {
@@ -1830,6 +1833,12 @@
                         '<td>' + i + '</td>' +
                         '<td>' + escapeHtml(zone.name) + '</td>' +
                         '<td>' + escapeHtml(zone.addr) + '</td>' +
+                        '<td><label class="toggle" title="' +
+                        (zone.domain_insecure_available ? 'Skip DNSSEC validation for this zone' : 'Requires DNSSEC Validation (Security tab)') +
+                        '"><input type="checkbox" ' +
+                        (zone.domain_insecure ? 'checked ' : '') +
+                        (zone.domain_insecure_available ? '' : 'disabled ') +
+                        'onchange="updateStubZoneInsecure(' + i + ', this.checked, this)"><span class="toggle-slider"></span></label></td>' +
                         '<td><button class="btn-danger btn-sm" onclick="removeStubZone(' + i + ')">Remove</button></td>' +
                         '</tr>';
                 }).join("");
@@ -1862,6 +1871,29 @@
             } catch (e) {
                 showSectionStatus("stub-zones-status", "Failed: " + e.message, "error");
             }
+        }
+
+        async function updateStubZoneInsecure(idx, enabled, input) {
+            input.disabled = true;
+            try {
+                var res = await fetch(apiUrl("/api/stub-zones/" + idx), {
+                    method: "PATCH",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({domain_insecure: enabled})
+                });
+                var data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Failed to update");
+                showSectionStatus(
+                    "stub-zones-status",
+                    "DNSSEC validation " + (enabled ? "skipped" : "enforced") + " for this zone and Unbound reloaded.",
+                    "success"
+                );
+            } catch (e) {
+                input.checked = !enabled;
+                showSectionStatus("stub-zones-status", "Failed: " + e.message, "error");
+            }
+            input.disabled = false;
+            fetchStubZones();
         }
 
         async function removeStubZone(idx) {
@@ -2248,6 +2280,7 @@
                     } else {
                         showToast(data.message || "Settings applied.", "success");
                     }
+                    fetchStubZones();
                 } else {
                     showToast(data.message || "Failed to apply", "error");
                 }
@@ -2274,6 +2307,7 @@
                 var data = await res.json();
                 if (data.ok) {
                     renderSettings(defaults, settingsSchema);
+                    fetchStubZones();
                     showToast("Settings reset to defaults.", "success");
                 } else {
                     showToast(data.message || "Reset failed", "error");

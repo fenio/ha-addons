@@ -312,12 +312,20 @@ def validate_settings_backup(data):
         or not zone["name"].strip()
         or not isinstance(zone.get("addr"), str)
         or not zone["addr"].strip()
+        or not isinstance(zone.get("domain_insecure", False), bool)
         for zone in zones
     ):
-        errors.append("stub_zones entries require non-empty name and addr strings.")
+        errors.append(
+            "stub_zones entries require non-empty name and addr strings and an "
+            "optional Boolean domain_insecure value."
+        )
     else:
         normalized["stub_zones"] = [
-            {"name": zone["name"], "addr": zone["addr"]}
+            {
+                "name": zone["name"],
+                "addr": zone["addr"],
+                "domain_insecure": zone.get("domain_insecure", False),
+            }
             for zone in zones
         ]
 
@@ -1141,7 +1149,15 @@ def api_local_records_remove(idx):
 @app.route("/api/stub-zones")
 def api_stub_zones_list():
     """List all stub zones."""
-    return jsonify(load_stub_zones())
+    dnssec_on = config_gen.load_config().get("enable_dnssec", True)
+    return jsonify([
+        {
+            **zone,
+            "domain_insecure": zone.get("domain_insecure", False),
+            "domain_insecure_available": dnssec_on,
+        }
+        for zone in load_stub_zones()
+    ])
 
 
 @app.route("/api/stub-zones", methods=["POST"])
@@ -1175,6 +1191,49 @@ def api_stub_zones_add():
         "addr": addr,
         "reload_ok": reload_ok,
     }), 201
+
+
+@app.route("/api/stub-zones/<int:idx>", methods=["PATCH"])
+@synchronized_settings
+def api_stub_zones_update(idx):
+    """Enable or disable domain-insecure for a stub zone."""
+    data = request.get_json()
+    if not data or not isinstance(data.get("domain_insecure"), bool):
+        return jsonify({"error": "domain_insecure must be a Boolean"}), 400
+
+    zones = load_stub_zones()
+    if idx < 0 or idx >= len(zones):
+        return jsonify({"error": "Invalid index"}), 404
+
+    if not config_gen.load_config().get("enable_dnssec", True):
+        return jsonify({"error": "domain-insecure requires DNSSEC Validation"}), 400
+
+    enabled = data["domain_insecure"]
+    previous = zones[idx].copy()
+    zones[idx]["domain_insecure"] = enabled
+    save_stub_zones(zones)
+    config_gen.write_unbound_conf()
+
+    reload_output, reload_ok = run_unbound_control(["reload"], retries=1)
+    if not reload_ok:
+        zones[idx] = previous
+        save_stub_zones(zones)
+        config_gen.write_unbound_conf()
+        rollback_output, rollback_ok = run_unbound_control(["reload"], retries=1)
+        detail = reload_output
+        if not rollback_ok:
+            detail += f" Rollback reload also failed: {rollback_output}"
+        return jsonify({
+            "error": "Failed to reload Unbound; the previous setting was restored.",
+            "detail": detail,
+        }), 500
+
+    return jsonify({
+        "status": "updated",
+        "name": zones[idx]["name"],
+        "domain_insecure": enabled,
+        "reload_ok": True,
+    })
 
 
 @app.route("/api/stub-zones/<int:idx>", methods=["DELETE"])

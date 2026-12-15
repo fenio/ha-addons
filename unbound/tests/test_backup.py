@@ -366,6 +366,105 @@ class LocalRecordTests(unittest.TestCase):
             self.assertEqual(2, reload_unbound.call_count)
 
 
+class StubZoneTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.zones_file = root / "stub_zones.json"
+        self.config_file = root / "config.json"
+        self.conf = root / "unbound.conf"
+        self._write([{"name": "fritz.box", "addr": "192.168.178.1"}])
+        self._set_dnssec(True)
+        for target, name, value in (
+            (unbound_app, "STUB_ZONES_FILE", self.zones_file),
+            (unbound_app.config_gen, "STUB_ZONES_FILE", self.zones_file),
+            (unbound_app.config_gen, "CONFIG_FILE", self.config_file),
+            (unbound_app.config_gen, "UNBOUND_CONF", self.conf),
+        ):
+            patcher = patch.object(target, name, str(value))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _write(self, zones):
+        self.zones_file.write_text(json.dumps(zones))
+
+    def _set_dnssec(self, enabled):
+        self.config_file.write_text(json.dumps({"enable_dnssec": enabled}))
+
+    def _generate(self):
+        unbound_app.config_gen.write_unbound_conf()
+        return self.conf.read_text()
+
+    def _patch_zone(self, value, reloads=(("ok", True),)):
+        request = types.SimpleNamespace(get_json=lambda: {"domain_insecure": value})
+        with (
+            patch.object(unbound_app, "request", request),
+            patch.object(unbound_app, "run_unbound_control", side_effect=list(reloads)),
+        ):
+            return unbound_app.api_stub_zones_update(0)
+
+    def test_domain_insecure_is_generated_in_server_block(self):
+        self._write([
+            {"name": "fritz.box", "addr": "192.168.178.1", "domain_insecure": True},
+            {"name": "home.lan", "addr": "192.168.1.1"},
+        ])
+        conf = self._generate()
+
+        self.assertEqual(1, conf.count("domain-insecure:"))
+        server_block = conf.split("remote-control:")[0]
+        self.assertIn('    domain-insecure: "fritz.box"\n', server_block)
+        self.assertEqual(2, conf.count("stub-zone:"))
+
+    def test_domain_insecure_is_omitted_without_dnssec(self):
+        self._write([
+            {"name": "fritz.box", "addr": "192.168.178.1", "domain_insecure": True},
+        ])
+        self._set_dnssec(False)
+        conf = self._generate()
+
+        self.assertNotIn("domain-insecure:", conf)
+        self.assertIn("stub-zone:", conf)
+
+    def test_list_reports_flag_and_availability(self):
+        for enabled in (True, False):
+            self._set_dnssec(enabled)
+            zone = unbound_app.api_stub_zones_list()[0]
+            self.assertFalse(zone["domain_insecure"])
+            self.assertEqual(enabled, zone["domain_insecure_available"])
+
+    def test_update_sets_flag(self):
+        self.assertEqual("updated", self._patch_zone(True)["status"])
+        self.assertIn('domain-insecure: "fritz.box"', self.conf.read_text())
+
+    def test_update_is_rejected_without_dnssec(self):
+        self._set_dnssec(False)
+        self.assertEqual(400, self._patch_zone(True)[1])
+        self.assertNotIn("domain_insecure", self.zones_file.read_text())
+
+    def test_update_restores_previous_setting_when_reload_fails(self):
+        result = self._patch_zone(True, (("failed", False), ("ok", True)))
+        self.assertEqual(500, result[1])
+        self.assertNotIn("domain_insecure", self.zones_file.read_text())
+        self.assertNotIn("domain-insecure:", self.conf.read_text())
+
+    def test_backup_preserves_flag_and_requires_boolean(self):
+        data = _valid_backup()
+        backup, errors = unbound_app.validate_settings_backup(data)
+        self.assertEqual([], errors)
+        self.assertFalse(backup["stub_zones"][0]["domain_insecure"])
+
+        data["stub_zones"][0]["domain_insecure"] = True
+        backup, errors = unbound_app.validate_settings_backup(data)
+        self.assertEqual([], errors)
+        self.assertTrue(backup["stub_zones"][0]["domain_insecure"])
+
+        data["stub_zones"][0]["domain_insecure"] = "yes"
+        backup, errors = unbound_app.validate_settings_backup(data)
+        self.assertIsNone(backup)
+        self.assertTrue(any("domain_insecure" in error for error in errors))
+
+
 class BlocklistParserTests(unittest.TestCase):
     def test_parses_oisd_plain_domain_format(self):
         domains = unbound_app.blocklist_parser.parse_domains([

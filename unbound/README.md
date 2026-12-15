@@ -101,7 +101,7 @@ On first startup, the addon creates a default configuration. After that, all set
 
 ### Backup and Restore
 
-The **Advanced** tab can export all web UI settings, blocklist URLs, whitelist entries, local records (including ACME DNS-01 choices), stub zones, and the known custom configuration files to a versioned JSON backup. Import validates the complete backup, restores the previous files if configuration validation or reload fails, and applies the settings. Version 1 backups remain supported and default their local records to ACME DNS-01 disabled. After import, refresh blocklists from the **Blocklists** tab (or restart the addon) to download and apply their contents.
+The **Advanced** tab can export all web UI settings, blocklist URLs, whitelist entries, local records (including ACME DNS-01 choices), stub zones (including their **Skip DNSSEC** setting), and the known custom configuration files to a versioned JSON backup. Import validates the complete backup, restores the previous files if configuration validation or reload fails, and applies the settings. Version 1 backups remain supported and default their local records to ACME DNS-01 disabled. After import, refresh blocklists from the **Blocklists** tab (or restart the addon) to download and apply their contents.
 
 The export includes `unbound.conf`, `unbound-overlay.conf`, and `unbound-extra.conf` when present. Any other files referenced by custom configuration, such as zone files or certificates, must be backed up separately. Home Assistant backups remain the recommended way to back up the complete addon data directory.
 
@@ -110,6 +110,18 @@ The export includes `unbound.conf`, `unbound-overlay.conf`, and `unbound-extra.c
 Local records use Unbound `redirect` zones so the configured A record remains authoritative on your network. Enable **ACME DNS-01** on an individual record to add a more-specific transparent zone for `_acme-challenge.<hostname>`. Public certificate authorities can then resolve DNS-01 challenges without changing the local A response or exposing unrelated subdomains.
 
 If you previously added the same `_acme-challenge` exception to `unbound-overlay.conf`, remove that manual line before enabling the record's ACME DNS-01 switch to avoid duplicate local-zone declarations.
+
+### Stub Zones and DNSSEC (e.g. `fritz.box`)
+
+A stub zone sends queries for a domain to a specific DNS server, typically your router. A common case is a FRITZ!Box: add `fritz.box` with the router's address (e.g. `192.168.178.1`) under the **Stub Zones** tab.
+
+With **DNSSEC Validation** enabled, this alone is not enough: `.box` is an official, DNSSEC-signed top-level domain, while the router's answers are unsigned, so validation fails and lookups end in `SERVFAIL` or time out. Enable **Skip DNSSEC** for the zone to generate the matching exception:
+
+```
+domain-insecure: "fritz.box"
+```
+
+Validation stays active for all other domains. Private zones such as `home.lan` usually need the switch as well, because the signed root zone proves that their top-level domain does not exist. The switch is only available while **DNSSEC Validation** is enabled under the **Security** tab; if you turn validation off, the choice is kept but no entry is generated.
 
 ## Network Configuration
 
