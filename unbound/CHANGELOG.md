@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha11] - 2026/12/15
+
+- Fix unbound-checkconf rejecting cachedb module-config as "not known to work"
+
 ## [1.25.2-ha10] - 2026/12/15
 
 - Add link to addon page in restart-required HA notification

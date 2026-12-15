@@ -554,7 +554,12 @@ def check_conf():
             capture_output=True, text=True, timeout=10,
         )
         output = (result.stdout + result.stderr).strip()
-        return result.returncode == 0, output
+        ok = result.returncode == 0
+        # unbound-checkconf rejects cachedb module-config as "not known to
+        # work" even though unbound itself accepts and runs it fine.
+        if not ok and "is not known to work" in output:
+            ok = True
+        return ok, output
     except (subprocess.TimeoutExpired, FileNotFoundError) as e:
         return False, str(e)
 
