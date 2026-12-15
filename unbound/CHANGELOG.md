@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha7] - 2026/12/15
+
+- Add CNAME record type support for local DNS records (issue #30)
+
 ## [1.25.2-ha6] - 2026/12/13
 
 - Reject invalid IP addresses in local DNS records instead of generating a broken config (issue #30)

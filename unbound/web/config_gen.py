@@ -224,10 +224,16 @@ def generate_local_records_conf(records):
     acme_zones = set()
     for record in records:
         hostname = record["hostname"]
-        lines.append(f'local-zone: "{hostname}." redirect')
-        lines.append(f'local-data: "{hostname}. A {record["ip"]}"')
-        if record.get("allow_acme_challenge") is True:
-            acme_zones.add(f"_acme-challenge.{hostname}")
+        rec_type = record.get("type", "A")
+        if rec_type == "CNAME":
+            target = record["ip"].rstrip(".") + "."
+            lines.append(f'local-zone: "{hostname}." transparent')
+            lines.append(f'local-data: "{hostname}. CNAME {target}"')
+        else:
+            lines.append(f'local-zone: "{hostname}." redirect')
+            lines.append(f'local-data: "{hostname}. A {record["ip"]}"')
+            if record.get("allow_acme_challenge") is True:
+                acme_zones.add(f"_acme-challenge.{hostname}")
 
     for zone in sorted(acme_zones):
         lines.append(f'local-zone: "{zone}." transparent')

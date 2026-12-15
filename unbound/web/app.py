@@ -92,6 +92,19 @@ def _is_valid_ip(value):
         return False
 
 
+def _is_valid_hostname(value):
+    """Return True if value looks like a hostname (not an IP)."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    name = value.strip().rstrip(".")
+    if not name:
+        return False
+    return all(
+        part and len(part) <= 63 and part.replace("-", "").replace("_", "").isalnum()
+        for part in name.split(".")
+    )
+
+
 def valid_blocklist_url(value):
     """Return True for absolute HTTP(S) URLs safe to pass to curl."""
     if not isinstance(value, str) or not value.strip() or value.startswith("-"):
@@ -267,19 +280,23 @@ def validate_settings_backup(data):
         or not isinstance(record.get("hostname"), str)
         or not record["hostname"].strip()
         or not isinstance(record.get("ip"), str)
-        or not _is_valid_ip(record["ip"])
+        or not record["ip"].strip()
+        or record.get("type", "A") not in ("A", "CNAME")
+        or (record.get("type", "A") == "A" and not _is_valid_ip(record["ip"]))
+        or (record.get("type", "A") == "CNAME" and not _is_valid_hostname(record["ip"]))
         or not isinstance(record.get("allow_acme_challenge", False), bool)
         for record in records
     ):
         errors.append(
-            "local_records entries require non-empty hostname, a valid IP address, "
-            "and an optional Boolean allow_acme_challenge value."
+            "local_records entries require non-empty hostname, a valid IP (A) or "
+            "hostname (CNAME) target, and an optional Boolean allow_acme_challenge value."
         )
     else:
         normalized["local_records"] = [
             {
                 "hostname": record["hostname"],
                 "ip": record["ip"],
+                "type": record.get("type", "A"),
                 "allow_acme_challenge": record.get("allow_acme_challenge", False),
             }
             for record in records
@@ -961,13 +978,22 @@ def api_local_records_add():
 
     hostname = data["hostname"].strip().lower()
     ip = data["ip"].strip()
+    rec_type = data.get("type", "A")
     allow_acme_challenge = data.get("allow_acme_challenge", False)
     if not hostname or not ip:
-        return jsonify({"error": "Hostname and IP cannot be empty"}), 400
-    try:
-        ipaddress.ip_address(ip)
-    except ValueError:
-        return jsonify({"error": "IP address is not valid"}), 400
+        return jsonify({"error": "Hostname and IP/target cannot be empty"}), 400
+    if rec_type not in ("A", "CNAME"):
+        return jsonify({"error": "Type must be A or CNAME"}), 400
+    if rec_type == "A":
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            return jsonify({"error": "IP address is not valid"}), 400
+    else:
+        if not _is_valid_hostname(ip):
+            return jsonify({"error": "CNAME target must be a valid hostname"}), 400
+        if allow_acme_challenge:
+            return jsonify({"error": "ACME DNS-01 is not supported for CNAME records"}), 400
     if not isinstance(allow_acme_challenge, bool):
         return jsonify({"error": "allow_acme_challenge must be a Boolean"}), 400
 
@@ -982,6 +1008,7 @@ def api_local_records_add():
     records.append({
         "hostname": hostname,
         "ip": ip,
+        "type": rec_type,
         "allow_acme_challenge": allow_acme_challenge,
     })
     save_local_records(records)
@@ -1004,6 +1031,7 @@ def api_local_records_add():
         "status": "added",
         "hostname": hostname,
         "ip": ip,
+        "type": rec_type,
         "allow_acme_challenge": allow_acme_challenge,
         "reload_ok": True,
     }), 201
@@ -1020,6 +1048,9 @@ def api_local_records_update(idx):
     records = load_local_records()
     if idx < 0 or idx >= len(records):
         return jsonify({"error": "Invalid index"}), 404
+
+    if records[idx].get("type", "A") == "CNAME":
+        return jsonify({"error": "ACME DNS-01 is not supported for CNAME records"}), 400
 
     enabled = data["allow_acme_challenge"]
     previous = records[idx].copy()

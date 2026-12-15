@@ -773,12 +773,16 @@
     <div class="tab-content" id="tab-local-records">
         <div class="section">
             <h2>Local DNS Records</h2>
-            <p class="text-muted" style="margin-bottom:12px">Custom hostname-to-IP mappings. Enable ACME DNS-01 to let public certificate authorities resolve <code>_acme-challenge.&lt;hostname&gt;</code>. Changes take effect immediately.</p>
+            <p class="text-muted" style="margin-bottom:12px">Custom hostname-to-IP or CNAME mappings. Enable ACME DNS-01 on A records to let public certificate authorities resolve <code>_acme-challenge.&lt;hostname&gt;</code>. Changes take effect immediately.</p>
             <div id="local-records-status" class="status-msg"></div>
             <div class="add-form" style="flex-wrap:wrap">
+                <select id="new-record-type" style="padding:8px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-input);color:var(--text-primary);font-size:0.9rem" onchange="onRecordTypeChange()">
+                    <option value="A">A</option>
+                    <option value="CNAME">CNAME</option>
+                </select>
                 <input type="text" id="new-record-hostname" placeholder="myserver.local">
                 <input type="text" id="new-record-ip" placeholder="192.168.1.100" style="max-width:200px">
-                <div style="display:flex;align-items:center;gap:8px;white-space:nowrap">
+                <div id="new-record-acme-wrap" style="display:flex;align-items:center;gap:8px;white-space:nowrap">
                     <label class="toggle" title="Allow public ACME DNS-01 challenge lookups">
                         <input type="checkbox" id="new-record-allow-acme">
                         <span class="toggle-slider"></span>
@@ -791,14 +795,15 @@
                 <thead>
                     <tr>
                         <th>#</th>
+                        <th>Type</th>
                         <th>Hostname</th>
-                        <th>IP Address</th>
+                        <th>Target</th>
                         <th>ACME DNS-01</th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody id="local-records-body">
-                    <tr><td colspan="5" class="empty-state">No local records</td></tr>
+                    <tr><td colspan="6" class="empty-state">No local records</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1621,18 +1626,24 @@
                 var data = await res.json();
                 var tbody = document.getElementById("local-records-body");
                 if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No local records</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No local records</td></tr>';
                     return;
                 }
                 tbody.innerHTML = data.map(function(rec, i) {
-                    return '<tr>' +
-                        '<td>' + i + '</td>' +
-                        '<td>' + escapeHtml(rec.hostname) + '</td>' +
-                        '<td>' + escapeHtml(rec.ip) + '</td>' +
-                        '<td><label class="toggle" title="Allow public ACME DNS-01 challenge lookups">' +
+                    var rtype = rec.type || "A";
+                    var isCname = rtype === "CNAME";
+                    var acmeCell = isCname
+                        ? '<td class="text-muted">--</td>'
+                        : '<td><label class="toggle" title="Allow public ACME DNS-01 challenge lookups">' +
                             '<input type="checkbox" ' + (rec.allow_acme_challenge ? 'checked ' : '') +
                             'onchange="updateLocalRecordAcme(' + i + ', this.checked, this)">' +
-                            '<span class="toggle-slider"></span></label></td>' +
+                            '<span class="toggle-slider"></span></label></td>';
+                    return '<tr>' +
+                        '<td>' + i + '</td>' +
+                        '<td>' + escapeHtml(rtype) + '</td>' +
+                        '<td>' + escapeHtml(rec.hostname) + '</td>' +
+                        '<td>' + escapeHtml(rec.ip) + '</td>' +
+                        acmeCell +
                         '<td><button class="btn-danger btn-sm" onclick="removeLocalRecord(' + i + ')">Remove</button></td>' +
                         '</tr>';
                 }).join("");
@@ -1641,12 +1652,28 @@
             }
         }
 
+        function onRecordTypeChange() {
+            var rtype = document.getElementById("new-record-type").value;
+            var ipInput = document.getElementById("new-record-ip");
+            var acmeWrap = document.getElementById("new-record-acme-wrap");
+            if (rtype === "CNAME") {
+                ipInput.placeholder = "target.example.com";
+                acmeWrap.style.display = "none";
+                document.getElementById("new-record-allow-acme").checked = false;
+            } else {
+                ipInput.placeholder = "192.168.1.100";
+                acmeWrap.style.display = "flex";
+            }
+        }
+
         async function addLocalRecord() {
             var hostnameInput = document.getElementById("new-record-hostname");
             var ipInput = document.getElementById("new-record-ip");
             var allowAcmeInput = document.getElementById("new-record-allow-acme");
+            var typeInput = document.getElementById("new-record-type");
             var hostname = hostnameInput.value.trim();
             var ip = ipInput.value.trim();
+            var rtype = typeInput.value;
             if (!hostname || !ip) return;
             try {
                 var res = await fetch(apiUrl("/api/local-records"), {
@@ -1655,6 +1682,7 @@
                     body: JSON.stringify({
                         hostname: hostname,
                         ip: ip,
+                        type: rtype,
                         allow_acme_challenge: allowAcmeInput.checked
                     })
                 });
@@ -1663,6 +1691,8 @@
                     hostnameInput.value = "";
                     ipInput.value = "";
                     allowAcmeInput.checked = false;
+                    typeInput.value = "A";
+                    onRecordTypeChange();
                     showSectionStatus("local-records-status", "Record added and Unbound reloaded.", "success");
                     fetchLocalRecords();
                 } else {
