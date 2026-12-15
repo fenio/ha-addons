@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.25.2-ha9] - 2026/12/15
+
+- Add Valkey cache stats on overview, flush button, and configurable cache size
+- Add "Restart Now" button and HA persistent notification for restart-required changes
+- Enable Supervisor and HA Core API access for addon restart and notifications
+
 ## [1.25.2-ha8] - 2026/12/15
 
 - Add optional persistent DNS cache via Valkey backend (issue #31)
