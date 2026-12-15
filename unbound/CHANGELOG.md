@@ -4,6 +4,37 @@
 
 - Fix unbound-checkconf rejecting cachedb module-config as "not known to work"
 
+### Recovery guide (if stuck on ha8–ha10 with persistent cache enabled)
+
+If you enabled the persistent DNS cache and the addon crashes on startup with
+`module conf 'cachedb validator iterator' is not known to work`, DNS goes down
+and the supervisor can't pull the fix. To recover:
+
+```bash
+# 1. Temporarily point host DNS to a public resolver so HA can reach the internet
+#    (replace address/gateway with your actual values)
+ha network update enp1s0 --ipv4-method static --ipv4-address 10.10.10.200/24 --ipv4-gateway 10.10.10.1 --ipv4-nameserver 8.8.8.8
+
+# 2. Restart the HA DNS plugin and supervisor so they pick up the new resolver
+ha dns options --servers dns://8.8.8.8
+ha dns restart
+ha supervisor restart
+
+# 3. Wait for the supervisor to detect internet connectivity, then update
+sleep 30
+ha apps update 6a5ae1ea_unbound
+ha apps restart 6a5ae1ea_unbound
+
+# 4. Verify the addon is running
+ha apps logs 6a5ae1ea_unbound --lines 10
+
+# 5. Revert DNS back to unbound
+ha network update enp1s0 --ipv4-method static --ipv4-address 10.10.10.200/24 --ipv4-gateway 10.10.10.1 --ipv4-nameserver 10.10.10.200
+```
+
+Note: Replace the IP address, gateway, and interface name with your actual values.
+The addon slug (`6a5ae1ea_unbound`) may differ if you installed from a different source.
+
 ## [1.25.2-ha10] - 2026/12/15
 
 - Add link to addon page in restart-required HA notification
