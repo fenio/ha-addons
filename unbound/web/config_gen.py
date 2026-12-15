@@ -200,6 +200,13 @@ CONFIG_SCHEMA = {
         "default": False,
         "restart_required": True,
     },
+    "persistent_cache_size": {
+        "type": "int",
+        "default": 32,
+        "min": 8,
+        "max": 512,
+        "restart_required": True,
+    },
 }
 
 
@@ -626,6 +633,7 @@ def apply_config(new_config):
     restart_required = (
         old_config.get("num_threads") != new_config.get("num_threads")
         or old_config.get("persistent_cache") != new_config.get("persistent_cache")
+        or old_config.get("persistent_cache_size") != new_config.get("persistent_cache_size")
     )
 
     # Backup current conf

@@ -584,7 +584,7 @@ def api_stats():
             label = key.replace("mem.", "")
             memory[label] = int(float(val))
 
-    return jsonify({
+    result = {
         "unbound_version": get_unbound_version(),
         "total_queries": int(total_queries),
         "cache_hits": int(cache_hits),
@@ -603,7 +603,29 @@ def api_stats():
         "qtypes": qtypes,
         "memory": memory,
         "raw": stats,
-    })
+    }
+
+    # Include persistent cache stats when Valkey is running
+    if os.path.exists(VALKEY_SOCKET):
+        vraw, vok = _valkey_cli("INFO", "stats", "memory", "keyspace")
+        if vok:
+            vinfo = {}
+            for line in vraw.split("\n"):
+                if ":" in line and not line.startswith("#"):
+                    k, _, v = line.partition(":")
+                    vinfo[k.strip()] = v.strip()
+            vhits = int(vinfo.get("keyspace_hits", 0))
+            vmisses = int(vinfo.get("keyspace_misses", 0))
+            vtotal = vhits + vmisses
+            result["valkey"] = {
+                "hits": vhits,
+                "misses": vmisses,
+                "hit_rate": round(vhits / vtotal * 100, 1) if vtotal > 0 else 0,
+                "used_memory_human": vinfo.get("used_memory_human", "N/A"),
+                "maxmemory_human": vinfo.get("maxmemory_human", "N/A"),
+            }
+
+    return jsonify(result)
 
 
 # --- Blocklists ---
@@ -1201,6 +1223,71 @@ def api_cache_flush_domain():
     if not ok:
         return jsonify({"error": "Failed to flush domain", "detail": output}), 500
     return jsonify({"status": "flushed", "domain": domain})
+
+
+VALKEY_SOCKET = "/var/run/valkey.sock"
+
+
+def _valkey_cli(*args):
+    """Run a valkey-cli command via unix socket. Returns (output, ok)."""
+    try:
+        result = subprocess.run(
+            ["valkey-cli", "-s", VALKEY_SOCKET] + list(args),
+            capture_output=True, text=True, timeout=5,
+        )
+        return result.stdout.strip(), result.returncode == 0
+    except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+        return str(e), False
+
+
+@app.route("/api/cache/valkey-stats")
+def api_valkey_stats():
+    """Return Valkey cache stats if persistent cache is running."""
+    if not os.path.exists(VALKEY_SOCKET):
+        return jsonify({"enabled": False})
+
+    raw, ok = _valkey_cli("INFO", "stats", "memory", "keyspace")
+    if not ok:
+        return jsonify({"enabled": True, "error": "Failed to get Valkey stats"})
+
+    info = {}
+    for line in raw.split("\n"):
+        if ":" in line and not line.startswith("#"):
+            key, _, val = line.partition(":")
+            info[key.strip()] = val.strip()
+
+    hits = int(info.get("keyspace_hits", 0))
+    misses = int(info.get("keyspace_misses", 0))
+    total = hits + misses
+    hit_rate = round(hits / total * 100, 1) if total > 0 else 0
+
+    keys = 0
+    db0 = info.get("db0", "")
+    if db0:
+        for part in db0.split(","):
+            if part.startswith("keys="):
+                keys = int(part.split("=")[1])
+
+    return jsonify({
+        "enabled": True,
+        "hits": hits,
+        "misses": misses,
+        "hit_rate": hit_rate,
+        "keys": keys,
+        "used_memory_human": info.get("used_memory_human", "N/A"),
+        "maxmemory_human": info.get("maxmemory_human", "N/A"),
+    })
+
+
+@app.route("/api/cache/valkey-flush", methods=["POST"])
+def api_valkey_flush():
+    """Flush the entire Valkey persistent cache."""
+    if not os.path.exists(VALKEY_SOCKET):
+        return jsonify({"error": "Persistent cache is not running"}), 400
+    output, ok = _valkey_cli("FLUSHALL")
+    if not ok:
+        return jsonify({"error": "Failed to flush Valkey", "detail": output}), 500
+    return jsonify({"status": "flushed"})
 
 
 # --- Query Log ---

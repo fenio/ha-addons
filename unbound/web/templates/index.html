@@ -704,6 +704,12 @@
             </div>
         </div>
 
+        <!-- Persistent cache stats (shown when Valkey is active) -->
+        <div class="section" id="valkey-stats-section" style="display:none">
+            <h2>Persistent Cache (Valkey)</h2>
+            <div id="valkey-stats" style="display:flex;flex-wrap:wrap;gap:16px"></div>
+        </div>
+
         <!-- Full stats dump -->
         <div class="section">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
@@ -997,6 +1003,7 @@
                 </div>
                 <button class="btn-primary" onclick="flushDomain()">Flush Domain</button>
                 <button class="btn-danger" onclick="flushAllCache()">Flush Entire Cache</button>
+                <button class="btn-danger" id="flush-valkey-btn" style="display:none" onclick="flushValkey()">Flush Persistent Cache</button>
             </div>
         </div>
 
@@ -1008,6 +1015,12 @@
                     <span class="tooltip-icon">?<span class="tooltip-text">Use Valkey (Redis-compatible) as a persistent backend for the DNS cache. Cached responses survive addon and HAOS restarts. Requires addon restart to take effect.</span></span>
                 </div>
                 <div class="setting-input"><label class="toggle"><input type="checkbox" id="cfg-persistent_cache"><span class="toggle-slider"></span></label></div>
+            </div>
+            <div class="setting-row">
+                <div class="setting-label">Persistent Cache Size (MB)
+                    <span class="tooltip-icon">?<span class="tooltip-text">Maximum memory for the Valkey persistent cache. When full, least recently used entries are evicted. Requires addon restart to take effect.</span></span>
+                </div>
+                <div class="setting-input"><input type="number" id="cfg-persistent_cache_size" min="8" max="512" class="setting-number"></div>
             </div>
         </div>
 
@@ -1443,6 +1456,29 @@
                     }
                 } else {
                     memContainer.innerHTML = '<p class="empty-state" style="width:100%">No memory data</p>';
+                }
+
+                // Persistent cache (Valkey)
+                var vSection = document.getElementById("valkey-stats-section");
+                var vContainer = document.getElementById("valkey-stats");
+                var flushValkeyBtn = document.getElementById("flush-valkey-btn");
+                if (data.valkey) {
+                    vSection.style.display = "";
+                    if (flushValkeyBtn) flushValkeyBtn.style.display = "";
+                    vContainer.innerHTML = [
+                        {label: "Hit Rate", value: data.valkey.hit_rate + "%"},
+                        {label: "Hits", value: data.valkey.hits.toLocaleString()},
+                        {label: "Misses", value: data.valkey.misses.toLocaleString()},
+                        {label: "Memory Used", value: data.valkey.used_memory_human},
+                        {label: "Max Memory", value: data.valkey.maxmemory_human},
+                    ].map(function(s) {
+                        return '<div class="stat-card" style="min-width:140px;flex:1">' +
+                            '<div class="label">' + s.label + '</div>' +
+                            '<div class="value" style="font-size:1.2rem">' + s.value + '</div></div>';
+                    }).join("");
+                } else {
+                    vSection.style.display = "none";
+                    if (flushValkeyBtn) flushValkeyBtn.style.display = "none";
                 }
 
                 // Full stats
@@ -1953,6 +1989,21 @@
             }
         }
 
+        async function flushValkey() {
+            if (!confirm("Flush the persistent DNS cache (Valkey)? Cached entries will need to be re-resolved.")) return;
+            try {
+                var res = await fetch(apiUrl("/api/cache/valkey-flush"), {method: "POST"});
+                var data = await res.json();
+                if (res.ok) {
+                    showSectionStatus("cache-status", "Persistent cache flushed.", "success");
+                } else {
+                    showSectionStatus("cache-status", data.error || "Flush failed", "error");
+                }
+            } catch (e) {
+                showSectionStatus("cache-status", "Flush failed: " + e.message, "error");
+            }
+        }
+
         // --- Settings ---
 
         var settingsLoaded = false;
@@ -2015,7 +2066,8 @@
 
             // Number inputs
             var intKeys = ["num_threads", "fast_server_permil", "fast_server_num",
-                           "edns_buffer_size", "msg_cache_size", "rrset_cache_size",
+                           "edns_buffer_size", "persistent_cache_size",
+                           "msg_cache_size", "rrset_cache_size",
                            "neg_cache_size", "cache_min_ttl", "cache_max_ttl",
                            "cache_max_negative_ttl", "serve_expired_ttl", "verbosity"];
             intKeys.forEach(function(key) {
@@ -2083,7 +2135,8 @@
             });
             // Ints
             ["num_threads", "fast_server_permil", "fast_server_num",
-             "edns_buffer_size", "msg_cache_size", "rrset_cache_size",
+             "edns_buffer_size", "persistent_cache_size",
+             "msg_cache_size", "rrset_cache_size",
              "neg_cache_size", "cache_min_ttl", "cache_max_ttl",
              "cache_max_negative_ttl", "serve_expired_ttl", "verbosity"].forEach(function(key) {
                 var el = document.getElementById("cfg-" + key);

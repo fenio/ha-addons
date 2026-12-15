@@ -150,7 +150,8 @@ python3 /web/config_gen.py --seed-if-needed
 
 # Start Valkey if persistent cache is enabled
 if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
-    bashio::log.info "Starting Valkey for persistent DNS cache..."
+    VALKEY_MAXMEM=$(jq -r '.persistent_cache_size // 32' /data/config.json)
+    bashio::log.info "Starting Valkey for persistent DNS cache (${VALKEY_MAXMEM}MB)..."
     mkdir -p /data/valkey
     valkey-server \
         --unixsocket /var/run/valkey.sock \
@@ -158,7 +159,7 @@ if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
         --port 0 \
         --dir /data/valkey \
         --save "300 1" \
-        --maxmemory 32mb \
+        --maxmemory "${VALKEY_MAXMEM}mb" \
         --maxmemory-policy allkeys-lru \
         --daemonize yes \
         --loglevel warning
