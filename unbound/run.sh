@@ -238,5 +238,13 @@ bashio::log.info "Starting web UI on port 2137..."
 INGRESS_PATH=$(bashio::addon.ingress_entry) \
     python3 /web/app.py &
 
+# Dismiss any pending restart notification (we just restarted)
+curl -s -X POST \
+    -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"notification_id":"unbound_restart_required"}' \
+    http://supervisor/core/api/services/persistent_notification/dismiss \
+    >/dev/null 2>&1 || true
+
 # Run unbound in foreground
 exec unbound -d -c /etc/unbound/unbound.conf

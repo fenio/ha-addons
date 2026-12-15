@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from flask import Flask, jsonify, render_template, request
 
@@ -1290,6 +1291,58 @@ def api_valkey_flush():
     return jsonify({"status": "flushed"})
 
 
+# --- Supervisor / HA API ---
+
+SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+
+
+def _supervisor_request(method, path, body=None):
+    """Call the HA Supervisor API. Returns (data, ok)."""
+    url = f"http://supervisor{path}"
+    headers = {"Authorization": f"Bearer {SUPERVISOR_TOKEN}"}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    try:
+        req = Request(url, data=data, headers=headers, method=method)
+        with urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read()), True
+    except Exception as e:
+        return str(e), False
+
+
+@app.route("/api/addon/restart", methods=["POST"])
+def api_addon_restart():
+    """Restart this addon via the Supervisor API."""
+    if not SUPERVISOR_TOKEN:
+        return jsonify({"error": "Supervisor API not available"}), 503
+    result, ok = _supervisor_request("POST", "/addons/self/restart")
+    if not ok:
+        return jsonify({"error": "Failed to restart addon", "detail": result}), 500
+    return jsonify({"status": "restarting"})
+
+
+def _notify_ha_restart_required():
+    """Create a persistent HA notification that the addon needs a restart."""
+    if not SUPERVISOR_TOKEN:
+        return
+    _supervisor_request("POST", "/core/api/services/persistent_notification/create", {
+        "title": "Unbound DNS: restart required",
+        "message": "Settings were changed that require an addon restart to take effect.",
+        "notification_id": "unbound_restart_required",
+    })
+
+
+def _dismiss_ha_restart_notification():
+    """Dismiss the restart-required notification if present."""
+    if not SUPERVISOR_TOKEN:
+        return
+    _supervisor_request("POST", "/core/api/services/persistent_notification/dismiss", {
+        "notification_id": "unbound_restart_required",
+    })
+
+
 # --- Query Log ---
 
 @app.route("/api/query-log")
@@ -1387,6 +1440,8 @@ def api_config_put():
     current.update(data)
 
     result = config_gen.apply_config(current)
+    if result["ok"] and result.get("restart_required"):
+        _notify_ha_restart_required()
     status_code = 200 if result["ok"] else 400
     return jsonify(result), status_code
 
@@ -1525,7 +1580,8 @@ def api_settings_import():
         if backup["blocklists"]:
             message += " Refresh blocklists to download and apply their contents."
         if result.get("restart_required"):
-            message += " Restart the addon to apply the thread-count change."
+            message += " Restart the addon for changes to take effect."
+            _notify_ha_restart_required()
         return jsonify({
             "ok": True,
             "message": message,

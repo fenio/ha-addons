@@ -325,6 +325,7 @@
         .toast.visible { transform: translateX(0); }
         .toast.success { background: var(--status-success-bg); color: var(--status-success-text); }
         .toast.error { background: var(--status-error-bg); color: var(--status-error-text); }
+        .toast.warning { background: #f59e0b; color: #000; }
 
         /* Query log filter */
         .filter-bar {
@@ -1297,12 +1298,30 @@
 
         // --- Toast notifications ---
 
-        function showToast(msg, type) {
+        function showToast(msg, type, duration, showRestart) {
             var el = document.getElementById("toast");
-            el.textContent = msg;
+            el.innerHTML = escapeHtml(msg);
+            if (showRestart) {
+                var btn = document.createElement("button");
+                btn.textContent = "Restart Now";
+                btn.style.cssText = "margin-left:12px;padding:4px 12px;border:none;border-radius:4px;background:#fff;color:#333;cursor:pointer;font-weight:600";
+                btn.onclick = function() { restartAddon(); };
+                el.appendChild(btn);
+            }
             el.className = "toast " + type + " visible";
             clearTimeout(el._timer);
-            el._timer = setTimeout(function() { el.classList.remove("visible"); }, 4000);
+            if (duration !== 0) {
+                el._timer = setTimeout(function() { el.classList.remove("visible"); }, duration || 4000);
+            }
+        }
+
+        async function restartAddon() {
+            showToast("Restarting addon...", "success");
+            try {
+                await fetch(apiUrl("/api/addon/restart"), {method: "POST"});
+            } catch (e) {
+                // Connection will drop as addon restarts — that's expected
+            }
         }
 
         // --- Status messages (section-level) ---
@@ -2224,7 +2243,11 @@
                 });
                 var data = await res.json();
                 if (data.ok) {
-                    showToast(data.message || "Settings applied.", "success");
+                    if (data.restart_required) {
+                        showToast(data.message || "Restart required.", "warning", 0, true);
+                    } else {
+                        showToast(data.message || "Settings applied.", "success");
+                    }
                 } else {
                     showToast(data.message || "Failed to apply", "error");
                 }
