@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha14] - 2026/12/16
+
+- Add per-zone "Skip DNSSEC" toggle for stub zones — generates `domain-insecure` entries for zones served by local DNS servers that return unsigned answers, e.g. `fritz.box` (PR #33, thanks web2brain)
+
 ## [1.25.2-ha13] - 2026/12/16
 
 - Add fail-safe startup: if the full config fails validation, retry without persistent cache; if that also fails, start as an emergency forwarder to 8.8.8.8 so DNS is never completely down
