@@ -347,6 +347,15 @@ def clear_overlay_warning():
         pass
 
 
+def _load_stub_zones():
+    """Load stub zones that have both a name and an address."""
+    try:
+        with open(STUB_ZONES_FILE, "r") as f:
+            return [sz for sz in json.load(f) if sz.get("name") and sz.get("addr")]
+    except (json.JSONDecodeError, OSError):
+        return []
+
+
 def generate_unbound_conf(config, include_overlays=True):
     """Generate unbound.conf content from config dict.
 
@@ -466,10 +475,15 @@ def generate_unbound_conf(config, include_overlays=True):
         lines.append("")
         lines.append(f'    module-config: "{" ".join(modules)}"')
 
+    stub_zones = _load_stub_zones()
+
     if dnssec_on:
         lines.append("")
         lines.append("    # DNSSEC validation")
         lines.append("    val-clean-additional: yes")
+        for sz in stub_zones:
+            if sz.get("domain_insecure"):
+                lines.append(f'    domain-insecure: "{sz["name"]}"')
 
     if ecs_on:
         lines.append("")
@@ -515,18 +529,11 @@ def generate_unbound_conf(config, include_overlays=True):
             lines.append(f"    forward-addr: {server}")
 
     # Stub zones
-    if os.path.exists(STUB_ZONES_FILE):
-        try:
-            with open(STUB_ZONES_FILE, "r") as f:
-                stub_zones = json.load(f)
-            for sz in stub_zones:
-                if sz.get("name") and sz.get("addr"):
-                    lines.append("")
-                    lines.append("stub-zone:")
-                    lines.append(f'    name: "{sz["name"]}"')
-                    lines.append(f"    stub-addr: {sz['addr']}")
-        except (json.JSONDecodeError, OSError):
-            pass
+    for sz in stub_zones:
+        lines.append("")
+        lines.append("stub-zone:")
+        lines.append(f'    name: "{sz["name"]}"')
+        lines.append(f"    stub-addr: {sz['addr']}")
 
     # User extra sections (stub-zone/forward-zone/auth-zone/view/python …)
     if include_overlays and _overlay_present(EXTRA_FILE):
