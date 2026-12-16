@@ -4,7 +4,7 @@ set -e
 set -o pipefail
 
 bashio::log.level "$(bashio::config 'log_level')"
-bashio::log.info "Starting Unbound DNS resolver ($(bashio::addon.version))..."
+bashio::log.info "Starting Unbound DNS resolver ($(bashio::app.version))..."
 
 CUSTOM_CONFIG_PATH="/config/unbound.conf"
 BLOCKLISTS_FILE="/data/blocklists.json"
@@ -217,10 +217,29 @@ if [ "${USE_CUSTOM}" = "false" ]; then
 
     bashio::log.info "Generating and validating Unbound configuration..."
     if ! python3 /web/config_gen.py --generate; then
-        bashio::log.error "Invalid Unbound configuration!"
-        bashio::log.error "Generated config:"
-        cat /etc/unbound/unbound.conf
-        exit 1
+        bashio::log.warning "Full config failed validation — retrying without persistent cache..."
+        # Kill Valkey and remove socket so config_gen sees cachedb_on=False
+        pkill valkey-server 2>/dev/null || true
+        rm -f /var/run/valkey.sock
+        if ! python3 /web/config_gen.py --generate; then
+            bashio::log.error "Generated config also failed — falling back to emergency forwarder"
+            cat > /etc/unbound/unbound.conf <<EMERGENCY
+server:
+    interface: 0.0.0.0
+    port: 53
+    do-daemonize: no
+    username: ""
+    chroot: ""
+    access-control: 0.0.0.0/0 allow
+    logfile: ""
+    verbosity: 1
+forward-zone:
+    name: "."
+    forward-addr: 8.8.8.8
+    forward-addr: 8.8.4.4
+EMERGENCY
+            EMERGENCY_MODE=true
+        fi
     fi
 
     if [ -f /data/overlay_warning.txt ]; then
@@ -228,14 +247,19 @@ if [ "${USE_CUSTOM}" = "false" ]; then
     fi
 fi
 
-bashio::log.info "Configuration valid. Starting Unbound..."
+if [ "${EMERGENCY_MODE:-}" = "true" ]; then
+    bashio::log.warning "Running in EMERGENCY MODE — forwarding all queries to 8.8.8.8"
+    bashio::log.warning "Check addon logs and update to fix the underlying config issue."
+else
+    bashio::log.info "Configuration valid. Starting Unbound..."
+fi
 
 # Ensure query log exists and is writable by any user (for custom config mode)
 (umask 000; touch /data/unbound_queries.log)
 
 # Start web UI in background
 bashio::log.info "Starting web UI on port 2137..."
-INGRESS_PATH=$(bashio::addon.ingress_entry) \
+INGRESS_PATH=$(bashio::app.ingress_entry) \
     python3 /web/app.py &
 
 # Dismiss any pending restart notification (we just restarted)

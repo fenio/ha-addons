@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.25.2-ha13] - 2026/12/16
+
+- Add fail-safe startup: if the full config fails validation, retry without persistent cache; if that also fails, start as an emergency forwarder to 8.8.8.8 so DNS is never completely down
+- Fix deprecated bashio::addon calls (use bashio::app instead)
+
 ## [1.25.2-ha12] - 2026/12/15
 
 - Fix cachedb module order: use `validator cachedb iterator` instead of `cachedb validator iterator` (issue #32)
