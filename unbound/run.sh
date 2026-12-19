@@ -165,7 +165,6 @@ if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
         --maxmemory-policy allkeys-lru \
         --daemonize yes \
         --loglevel warning \
-        --ignore-warnings ARM64-COW-BUG \
         || bashio::log.warning "valkey-server exited with an error"
     # Wait for socket to appear
     for i in $(seq 1 10); do
