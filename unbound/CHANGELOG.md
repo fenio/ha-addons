@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.25.2-ha15] - 2026/12/19
+
+- Fix persistent cache on aarch64: allow Valkey's kernel self-test to read /proc/self/smaps under AppArmor; a Valkey failure no longer stops the addon (PR #35, thanks web2brain)
+
 ## [1.25.2-ha14] - 2026/12/16
 
 - Add per-zone "Skip DNSSEC" toggle for stub zones — generates `domain-insecure` entries for zones served by local DNS servers that return unsigned answers, e.g. `fritz.box` (PR #33, thanks web2brain)
