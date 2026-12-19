@@ -76,6 +76,8 @@ profile unbound flags=(attach_disconnected,mediate_deleted) {
   # Proc and sys
   /proc/sys/net/core/somaxconn r,
   /proc/sys/kernel/random/uuid r,
+  # Valkey reads its own smaps for the ARM64 COW kernel-bug self-test
+  owner /proc/*/smaps r,
 
   # Temp
   /tmp/** rw,

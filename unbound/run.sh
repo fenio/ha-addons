@@ -153,6 +153,8 @@ if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
     VALKEY_MAXMEM=$(jq -r '.persistent_cache_size // 32' /data/config.json)
     bashio::log.info "Starting Valkey for persistent DNS cache (${VALKEY_MAXMEM}MB)..."
     mkdir -p /data/valkey
+    # Do not let a Valkey startup failure take down the whole addon (set -e):
+    # config_gen.py only enables cachedb when the socket exists.
     valkey-server \
         --unixsocket /var/run/valkey.sock \
         --unixsocketperm 700 \
@@ -162,7 +164,8 @@ if jq -e '.persistent_cache == true' /data/config.json >/dev/null 2>&1; then
         --maxmemory "${VALKEY_MAXMEM}mb" \
         --maxmemory-policy allkeys-lru \
         --daemonize yes \
-        --loglevel warning
+        --loglevel warning \
+        || bashio::log.warning "valkey-server exited with an error"
     # Wait for socket to appear
     for i in $(seq 1 10); do
         [ -S /var/run/valkey.sock ] && break
